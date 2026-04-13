@@ -1,0 +1,224 @@
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WebApplication1.Models;
+
+namespace WebApplication1.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class IncidentsDbController : ControllerBase
+    {
+        private readonly IncidentsDbContext _context;
+
+        public IncidentsDbController(IncidentsDbContext context)
+        {
+            _context = context;
+        }
+
+        // GET: api/IncidentsDb
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<Incident>>> GetIncidents()
+        {
+            return await _context.Incidents.ToListAsync();
+        }
+
+        // GET: api/IncidentsDb/5
+        [HttpGet("{id}")]
+        public async Task<ActionResult<Incident>> GetIncident(int id)
+        {
+            var incident = await _context.Incidents.FindAsync(id);
+
+            if (incident == null)
+            {
+                return NotFound();
+            }
+
+            return incident;
+        }
+
+        // PUT: api/IncidentsDb/5
+        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
+        [HttpPut("{id}")]
+        public async Task<IActionResult> PutIncident(int id, Incident incident)
+        {
+
+            if (id != incident.Id)
+            {
+                return BadRequest();
+            }
+
+            _context.Entry(incident).State = EntityState.Modified;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!IncidentExists(id))
+                {
+                    return NotFound();
+                }
+                else
+                {
+                    throw;
+                }
+            }
+
+            return NoContent();
+        }
+
+        // POST: api/IncidentsDb
+        // To protect from overposting attacks, see https://go.microsoft.com/fwlink/?linkid=2123754
+        [HttpPost]
+        public async Task<ActionResult<Incident>> PostIncident(Incident incident)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+            incident.Status = "OPEN";
+            incident.CreatedAt = DateTime.Now;
+            _context.Incidents.Add(incident);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction("GetIncident", new { id = incident.Id }, incident);
+        }
+
+        // DELETE: api/IncidentsDb/5
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteIncident(int id)
+        {
+            var incident = await _context.Incidents.FindAsync(id);
+            if (incident == null)
+            {
+                return NotFound();
+            }
+
+            _context.Incidents.Remove(incident);
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+
+        private bool IncidentExists(int id)
+        {
+            return _context.Incidents.Any(e => e.Id == id);
+        }
+
+
+        [HttpGet("severity/{severity}")]
+        public ActionResult<IEnumerable<Incident>> FilterBySeverity(string severity)
+        {
+            var incidents = _context.Incidents
+                .Where(i => i.Severity.Contains(severity))
+                .ToList();
+
+            if (!incidents.Any())
+            {
+                return NotFound($"Aucun incident trouvé avec la gravité contenant '{severity}'");
+            }
+
+            return Ok(incidents);
+        }
+
+
+        [HttpGet("status/{status}")]
+        public ActionResult<IEnumerable<Incident>> FilterByStatus(string status)
+        {
+            var incidents = _context.Incidents
+                .Where(i => i.Status.Contains(status))
+                .ToList();
+
+            if (!incidents.Any())
+            {
+                return NotFound($"Aucun incident trouvé avec le statut contenant '{status}'");
+            }
+
+            return Ok(incidents);
+        }
+
+        [HttpGet("status/async/{status}")]
+        public async Task<ActionResult<IEnumerable<Incident>>> FilterByStatusAsync(string status)
+        {
+            // Validation du statut
+            if (string.IsNullOrWhiteSpace(status))
+            {
+                return BadRequest("Le statut ne peut pas être vide");
+            }
+
+            // Convertir en majuscules pour la comparaison
+            string statusUpper = status.ToUpper();
+
+            // Vérifier si le statut est autorisé
+            if (!AllowedStatuses.Contains(statusUpper))
+            {
+                return BadRequest($"Statut non valide. Valeurs autorisées : {string.Join(", ", AllowedStatuses)}");
+            }
+
+            // Filtrage asynchrone
+            var incidents = await _context.Incidents
+                .Where(i => i.Status.ToUpper() == statusUpper)
+                .ToListAsync();
+
+            if (!incidents.Any())
+            {
+                return NotFound($"Aucun incident trouvé avec le statut '{statusUpper}'");
+            }
+
+            return Ok(incidents);
+        }
+
+
+
+
+
+
+
+
+
+        [HttpGet("severity/async/{severity}")]
+        public async Task<IActionResult> FilterBySeverityAsync(string severity)  // Changed to IActionResult
+        {
+            // Validation de la sévérité
+            if (string.IsNullOrWhiteSpace(severity))
+            {
+                return BadRequest("La sévérité ne peut pas être vide");
+            }
+
+            // Convertir en majuscules pour la comparaison
+            string severityUpper = severity.ToUpper();
+
+            // Vérifier si la sévérité est autorisée
+            if (!AllowedSeverities.Contains(severityUpper))
+            {
+                return BadRequest($"Sévérité non valide. Valeurs autorisées : {string.Join(", ", AllowedSeverities)}");
+            }
+
+            // Filtrage asynchrone
+            var incidents = await _context.Incidents
+                .Where(i => i.Severity.ToUpper() == severityUpper)
+                .ToListAsync();
+
+            if (!incidents.Any())
+            {
+                return NotFound($"Aucun incident trouvé avec la sévérité '{severityUpper}'");
+            }
+
+            return Ok(incidents);  // Now returns OkObjectResult
+        }
+
+
+
+
+
+
+        private static readonly string[] AllowedSeverities = { "LOW", "MEDIUM", "HIGH", "CRITICAL" };
+        private static readonly string[] AllowedStatuses = { "OPEN", "IN_PROGRESS", "RESOLVED" };
+    }
+}
